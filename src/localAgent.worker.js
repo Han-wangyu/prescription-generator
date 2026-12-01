@@ -1,16 +1,26 @@
 import { env, pipeline } from '@huggingface/transformers'
 import { buildLocalDraftMessages } from './localDraftGrounding.mjs'
-
-const model = 'onnx-community/Qwen2.5-0.5B-Instruct'
-const revision = '22942cb7d7ba4cc81bb4673549ca4d4614469b5e'
-const weights = 'onnx/model_quantized.onnx'
+import { MODEL_CACHE_NAME, MODEL_ID, MODEL_REVISION, MODEL_WEIGHT_FILE, isModelWeightDownload } from './localAgentModel.mjs'
 
 env.allowLocalModels = false
+env.cacheKey = MODEL_CACHE_NAME
 const wasm = env.backends.onnx.wasm
 if (wasm && !self.crossOriginIsolated) wasm.numThreads = 1
 
 let generator
 let device = self.navigator.gpu ? 'webgpu' : 'wasm'
+let allowWeightDownload = false
+let downloadRequired = false
+
+const modelFetch = env.fetch
+env.fetch = (input, options) => {
+  if (!allowWeightDownload && isModelWeightDownload(input, options)) {
+    // The browser may have evicted the weights after the main thread checked them.
+    downloadRequired = true
+    throw new Error('Model weight download requires confirmation')
+  }
+  return modelFetch(input, options)
+}
 
 function progress(phase, percent) {
   self.postMessage({ type: 'progress', phase, progress: percent, device })
@@ -18,12 +28,12 @@ function progress(phase, percent) {
 
 async function loadGenerator() {
   progress('loading')
-  generator = await pipeline('text-generation', model, {
-    revision,
+  generator = await pipeline('text-generation', MODEL_ID, {
+    revision: MODEL_REVISION,
     dtype: 'q8',
     device,
     progress_callback: (event) => {
-      if (event.file !== weights) return
+      if (!allowWeightDownload || event.file !== MODEL_WEIGHT_FILE) return
       if (event.status === 'progress' && Number.isFinite(event.progress)) {
         progress('downloading', Math.round(event.progress))
       } else if (event.status === 'download') {
@@ -48,6 +58,10 @@ async function run(messages) {
     if (response?.role !== 'assistant' || typeof response.content !== 'string') throw new Error('Invalid model output')
     self.postMessage({ type: 'result', result: response.content })
   } catch {
+    if (downloadRequired) {
+      self.postMessage({ type: 'error', code: 'download-required' })
+      return
+    }
     if (device === 'webgpu') {
       try {
         await generator?.dispose()
@@ -63,10 +77,14 @@ async function run(messages) {
   }
 }
 
-self.addEventListener('message', async ({ data }) => {
+self.addEventListener('message', async ({ data: { source, allowWeightDownload: approved } }) => {
+  allowWeightDownload = approved === true
+  downloadRequired = false
   try {
-    await run(buildLocalDraftMessages(data))
+    await run(buildLocalDraftMessages(source))
   } catch {
     self.postMessage({ type: 'error', code: 'generate' })
+  } finally {
+    allowWeightDownload = false
   }
 })

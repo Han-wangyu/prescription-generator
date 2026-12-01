@@ -1,7 +1,10 @@
+import { hasCachedModelWeights } from './localAgentModel.mjs'
+
 const idleTimeout = 4 * 60_000
 
 let worker
 let stopRequest
+let modelLoaded = false
 
 function clientError(code) {
   return Object.assign(new Error(code), { code })
@@ -17,13 +20,21 @@ export function releaseLocalAgent() {
   } else {
     worker?.terminate()
     worker = undefined
+    modelLoaded = false
   }
 }
 
-export async function generateLocalDraft(source, { signal, onProgress } = {}) {
+export async function generateLocalDraft(source, { signal, onProgress, allowWeightDownload = false } = {}) {
   if (typeof Worker !== 'function' || typeof WebAssembly !== 'object') throw clientError('unsupported')
   if (stopRequest) throw clientError('busy')
   if (signal?.aborted) throw abortError()
+
+  if (allowWeightDownload !== true && !modelLoaded) {
+    const cached = await hasCachedModelWeights()
+    if (signal?.aborted) throw abortError()
+    if (stopRequest) throw clientError('busy')
+    if (!cached && !modelLoaded) throw clientError('download-required')
+  }
 
   try {
     worker ??= new Worker(new URL('./localAgent.worker.js', import.meta.url), { type: 'module' })
@@ -46,8 +57,10 @@ export async function generateLocalDraft(source, { signal, onProgress } = {}) {
       if (error) {
         session.terminate()
         worker = undefined
+        modelLoaded = false
         reject(error)
       } else {
+        modelLoaded = true
         resolve(result)
       }
     }
@@ -84,7 +97,7 @@ export async function generateLocalDraft(source, { signal, onProgress } = {}) {
     signal?.addEventListener('abort', onAbort, { once: true })
     resetTimer()
     try {
-      session.postMessage(source)
+      session.postMessage({ source, allowWeightDownload: allowWeightDownload === true })
     } catch {
       settle(clientError('generate'))
     }
