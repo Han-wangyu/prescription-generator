@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
 import { Sparkles, Square } from '@lucide/vue'
 import { generateLocalDraft, releaseLocalAgent } from '../localAgentClient.js'
 import { groundLocalDraft, LOCAL_DRAFT_SOURCE_LIMIT } from '../localDraftGrounding.mjs'
@@ -16,10 +16,14 @@ const progress = ref(null)
 const device = ref(null)
 const error = ref('')
 const status = ref('')
+const needsDownloadConfirmation = ref(false)
+const generateButton = ref(null)
+const declineButton = ref(null)
 let controller = null
 
 const tooLong = computed(() => source.value.length > LOCAL_DRAFT_SOURCE_LIMIT)
 const phaseLabel = computed(() => {
+  if (phase.value === 'checking') return '正在检查模型缓存…'
   if (phase.value === 'downloading') return '正在下载端侧模型…'
   if (phase.value === 'generating') {
     return device.value === 'wasm' ? '正在用 CPU 整理资料，可能需要一点时间…' : '正在本机 WebGPU 整理资料…'
@@ -28,6 +32,7 @@ const phaseLabel = computed(() => {
 })
 
 function invalidate() {
+  needsDownloadConfirmation.value = false
   status.value = ''
   error.value = ''
   emit('invalidate')
@@ -45,8 +50,19 @@ function cancel() {
   status.value = '已取消。演示资料已保留。'
 }
 
+function declineDownload() {
+  needsDownloadConfirmation.value = false
+  status.value = '已暂缓下载，演示资料已保留。'
+  nextTick(() => generateButton.value?.focus())
+}
+
+function confirmDownload() {
+  if (needsDownloadConfirmation.value) generate(true)
+}
+
 watch(() => props.resetKey, () => {
   abortCurrentRun()
+  needsDownloadConfirmation.value = false
   source.value = ''
   status.value = ''
   error.value = ''
@@ -56,14 +72,14 @@ onBeforeUnmount(() => {
   releaseLocalAgent()
 })
 
-async function generate() {
+async function generate(allowWeightDownload = false) {
   if (isRunning.value || tooLong.value || !source.value.trim()) return
 
   invalidate()
   const active = new AbortController()
   const original = source.value.trim()
   controller = active
-  phase.value = 'loading'
+  phase.value = allowWeightDownload ? 'loading' : 'checking'
   progress.value = null
   device.value = null
   isRunning.value = true
@@ -71,6 +87,7 @@ async function generate() {
   try {
     const generated = await generateLocalDraft(original, {
       signal: active.signal,
+      allowWeightDownload,
       onProgress(update) {
         if (controller !== active) return
         phase.value = update.phase
@@ -99,7 +116,12 @@ async function generate() {
     status.value = '已生成待审核草稿。'
   } catch (issue) {
     if (controller === active) {
-      error.value = modelErrorMessage(issue)
+      if (issue?.code === 'download-required') {
+        needsDownloadConfirmation.value = true
+        nextTick(() => declineButton.value?.focus())
+      } else {
+        error.value = modelErrorMessage(issue)
+      }
     }
   } finally {
     if (controller === active) {
@@ -139,17 +161,18 @@ function modelErrorMessage(issue) {
       @input="invalidate"
     ></textarea>
     <div class="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-slate-500">
-      <p>首次运行需从 Hugging Face 缓存约 500 MB 量化模型，后续本地复用。</p>
+      <p>缺少模型缓存时，下载约 500 MB 前会请你确认。</p>
       <p id="local-agent-limit" :class="{ 'font-medium text-red-700': tooLong }">
         {{ source.length }} / {{ LOCAL_DRAFT_SOURCE_LIMIT }} 字符<span v-if="tooLong">，请缩短资料</span>
       </p>
     </div>
     <div class="mt-3 flex flex-wrap items-center gap-2">
       <button
+        ref="generateButton"
         type="button"
         class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
-        :disabled="isRunning || tooLong || !source.trim()"
-        @click="generate"
+        :disabled="isRunning || needsDownloadConfirmation || tooLong || !source.trim()"
+        @click="generate()"
       >
         <Sparkles class="h-3.5 w-3.5" />
         生成待审核草稿
@@ -164,6 +187,36 @@ function modelErrorMessage(issue) {
         取消生成
       </button>
       <p v-if="isRunning || status" class="text-xs text-slate-700" role="status">{{ isRunning ? phaseLabel : status }}</p>
+    </div>
+    <div
+      v-if="needsDownloadConfirmation"
+      class="mt-3 rounded-xl border border-slate-200 bg-white p-3 shadow-xs"
+      role="group"
+      aria-labelledby="local-agent-download-title"
+      aria-describedby="local-agent-download-description"
+      @keydown.esc.stop.prevent="declineDownload"
+    >
+      <p id="local-agent-download-title" class="text-xs font-semibold text-slate-900">下载端侧模型？</p>
+      <p id="local-agent-download-description" class="mt-1 text-xs text-slate-600">
+        下载约 500 MB，需要联网。可以暂不下载，继续手动填写或导入 JSON。
+      </p>
+      <div class="mt-2.5 flex flex-wrap gap-2">
+        <button
+          type="button"
+          class="cursor-pointer rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-blue-700"
+          @click="confirmDownload"
+        >
+          确认下载并生成
+        </button>
+        <button
+          ref="declineButton"
+          type="button"
+          class="cursor-pointer rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
+          @click="declineDownload"
+        >
+          暂不下载
+        </button>
+      </div>
     </div>
     <div v-if="isRunning && phase === 'downloading' && progress !== null" class="mt-2 flex items-center gap-2">
       <progress class="w-full accent-blue-600" :value="progress" max="100" aria-label="当前模型下载进度"></progress>
