@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { Bookmark, Save, Trash2 } from '@lucide/vue'
 
 const props = defineProps({
   currentMedication: { type: Object, required: true },
@@ -15,7 +16,7 @@ const selectedEntry = computed(() => entries.value.find((entry) => entryKey(entr
 function toEntry({ medicine, count, method, times, pills }) {
   return {
     medicine: typeof medicine === 'string' ? medicine.trim() : '',
-    count: Number.isFinite(count) ? count : '',
+    count: Number.isFinite(Number(count)) && String(count).trim() !== '' ? Number(count) : '',
     method: typeof method === 'string' ? method.trim() : '',
     times: typeof times === 'string' ? times.trim() : '',
     pills: typeof pills === 'string' ? pills.trim() : '',
@@ -23,7 +24,6 @@ function toEntry({ medicine, count, method, times, pills }) {
 }
 
 function entryKey(entry) {
-  // Separate keys let different tabs change individual records independently.
   return storagePrefix + JSON.stringify(entry)
 }
 
@@ -105,27 +105,33 @@ onUnmounted(() => window.removeEventListener('storage', refresh))
 </script>
 
 <template>
-  <details class="mx-4 my-4 rounded border border-gray-300 p-3 text-sm">
-    <summary class="cursor-pointer font-semibold">常用药品</summary>
-    <p class="mb-3 mt-2 text-gray-700">
-      药品和用量保存在当前浏览器。填入记录时会替换处方里的现有用药字段。
+  <details class="rounded-2xl border border-slate-200 bg-white p-5 text-sm shadow-sm">
+    <summary class="flex cursor-pointer items-center gap-2 font-semibold text-slate-900">
+      <Bookmark class="h-4 w-4 text-emerald-600" />
+      常用药品收藏夹
+      <span v-if="entries.length" class="rounded-full bg-slate-100 px-2 py-0.5 text-xs font-normal text-slate-600">
+        {{ entries.length }}
+      </span>
+    </summary>
+    <p class="mb-3 mt-2 text-xs text-slate-600">
+      药品和用量保存在当前浏览器 localStorage 中，支持多标签页同步。填入时会替换处方里的现有用药字段。
     </p>
     <div class="flex flex-wrap items-center gap-2">
-      <label for="medicine-catalog">已保存记录</label>
+      <label for="medicine-catalog" class="sr-only">已保存记录</label>
       <select
         id="medicine-catalog"
         v-model="selectedKey"
-        class="w-full rounded border border-gray-300 bg-white px-2 py-1 sm:w-64"
+        class="w-full rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs text-slate-900 sm:w-64"
         :disabled="entries.length === 0"
       >
-        <option disabled value="">{{ entries.length ? '请选择' : '暂无记录' }}</option>
+        <option disabled value="">{{ entries.length ? '选择已保存的用药记录' : '暂无记录' }}</option>
         <option v-for="entry in entries" :key="entryKey(entry)" :value="entryKey(entry)">
           {{ entryLabel(entry) }}
         </option>
       </select>
       <button
         type="button"
-        class="rounded border border-gray-400 px-2 py-1 disabled:opacity-50"
+        class="cursor-pointer rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="!selectedEntry"
         @click="applySelectedEntry"
       >
@@ -133,16 +139,22 @@ onUnmounted(() => window.removeEventListener('storage', refresh))
       </button>
       <button
         type="button"
-        class="rounded border border-gray-400 px-2 py-1 disabled:opacity-50"
+        class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-red-50 hover:text-red-700 disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="!selectedEntry"
         @click="removeSelectedEntry"
       >
-        移除所选
+        <Trash2 class="h-3.5 w-3.5" />
+        移除
       </button>
-      <button type="button" class="rounded border border-gray-400 px-2 py-1" @click="saveCurrentMedication">
+      <button
+        type="button"
+        class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-medium text-emerald-700 transition hover:bg-emerald-100"
+        @click="saveCurrentMedication"
+      >
+        <Save class="h-3.5 w-3.5" />
         保存当前用药
       </button>
     </div>
-    <p class="mt-2" role="status">{{ message }}</p>
+    <p v-if="message" class="mt-2 text-xs text-slate-600" role="status">{{ message }}</p>
   </details>
 </template>

@@ -1,5 +1,6 @@
 <script setup>
 import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { Sparkles, Square } from '@lucide/vue'
 import { generateLocalDraft, releaseLocalAgent } from '../localAgentClient.js'
 import { groundLocalDraft, LOCAL_DRAFT_SOURCE_LIMIT } from '../localDraftGrounding.mjs'
 
@@ -19,9 +20,9 @@ let controller = null
 
 const tooLong = computed(() => source.value.length > LOCAL_DRAFT_SOURCE_LIMIT)
 const phaseLabel = computed(() => {
-  if (phase.value === 'downloading') return '正在下载模型…'
+  if (phase.value === 'downloading') return '正在下载端侧模型…'
   if (phase.value === 'generating') {
-    return device.value === 'wasm' ? '正在用 CPU 整理资料，可能需要一些时间…' : '正在本机整理资料…'
+    return device.value === 'wasm' ? '正在用 CPU 整理资料，可能需要一点时间…' : '正在本机 WebGPU 整理资料…'
   }
   return '正在加载端侧模型…'
 })
@@ -119,17 +120,17 @@ function modelErrorMessage(issue) {
 </script>
 
 <template>
-  <div class="rounded border border-blue-200 bg-blue-50 p-3">
-    <label for="local-agent-source" class="block font-medium text-slate-900">演示资料</label>
-    <p id="local-agent-description" class="mt-1 text-slate-700">
-      输入一段文字，端侧 Agent 会提取原文明确提供的字段。输入和推理留在当前设备。
+  <div class="rounded-xl border border-blue-200/80 bg-blue-50/60 p-3.5">
+    <label for="local-agent-source" class="block text-xs font-semibold text-slate-900">输入演示资料</label>
+    <p id="local-agent-description" class="mt-0.5 text-xs text-slate-600">
+      丢一段自然语言进来，浏览器内置的端侧模型会提取原文明确提供的字段并逐项核对，数据全程不出本机。
     </p>
     <textarea
       id="local-agent-source"
       v-model="source"
-      class="mt-2 block w-full resize-y rounded border border-slate-300 bg-white p-2 text-slate-900 disabled:opacity-70"
-      rows="4"
-      placeholder="例如：姓名是示例甲，出生年份是 2001 年，日期是 2026-01-15。"
+      class="mt-2 block w-full resize-y rounded-lg border border-slate-300 bg-white p-2.5 text-sm text-slate-900 placeholder-slate-400 focus:border-blue-500 focus:outline-none focus:ring-2 focus:ring-blue-500/20 disabled:opacity-70"
+      rows="3"
+      placeholder="例如：姓名是示例甲，男，出生年份是 2001 年，日期是 2026-01-15，口服每日3次每次2片。"
       spellcheck="false"
       autocomplete="off"
       aria-describedby="local-agent-description local-agent-limit"
@@ -137,8 +138,8 @@ function modelErrorMessage(issue) {
       :disabled="isRunning"
       @input="invalidate"
     ></textarea>
-    <div class="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-slate-600">
-      <p>首次运行需联网下载约 500 MB 模型，之后可复用浏览器缓存。</p>
+    <div class="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-slate-500">
+      <p>首次运行需从 Hugging Face 缓存约 500 MB 量化模型，后续本地复用。</p>
       <p id="local-agent-limit" :class="{ 'font-medium text-red-700': tooLong }">
         {{ source.length }} / {{ LOCAL_DRAFT_SOURCE_LIMIT }} 字符<span v-if="tooLong">，请缩短资料</span>
       </p>
@@ -146,26 +147,28 @@ function modelErrorMessage(issue) {
     <div class="mt-3 flex flex-wrap items-center gap-2">
       <button
         type="button"
-        class="rounded bg-blue-700 px-3 py-1.5 font-medium text-white disabled:opacity-50"
+        class="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-blue-600 px-3 py-1.5 text-xs font-medium text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
         :disabled="isRunning || tooLong || !source.trim()"
         @click="generate"
       >
+        <Sparkles class="h-3.5 w-3.5" />
         生成待审核草稿
       </button>
       <button
         v-if="isRunning"
         type="button"
-        class="rounded border border-slate-400 bg-white px-3 py-1.5 text-slate-900"
+        class="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 transition hover:bg-slate-50"
         @click="cancel"
       >
+        <Square class="h-3 w-3" />
         取消生成
       </button>
-      <p v-if="isRunning || status" class="text-slate-700" role="status">{{ isRunning ? phaseLabel : status }}</p>
+      <p v-if="isRunning || status" class="text-xs text-slate-700" role="status">{{ isRunning ? phaseLabel : status }}</p>
     </div>
     <div v-if="isRunning && phase === 'downloading' && progress !== null" class="mt-2 flex items-center gap-2">
-      <progress class="w-full accent-blue-700" :value="progress" max="100" aria-label="当前模型下载进度"></progress>
+      <progress class="w-full accent-blue-600" :value="progress" max="100" aria-label="当前模型下载进度"></progress>
       <span class="text-xs tabular-nums text-slate-700" aria-hidden="true">{{ progress }}%</span>
     </div>
-    <p v-if="error" class="mt-2 text-red-800" role="alert">{{ error }}</p>
+    <p v-if="error" class="mt-2 text-xs text-red-700" role="alert">{{ error }}</p>
   </div>
 </template>
