@@ -1,6 +1,7 @@
 <script setup>
 import {computed, ref} from "vue";
 import domtoimage from 'dom-to-image'
+import DraftAssistant from './components/DraftAssistant.vue'
 import MedicineCatalog from './components/MedicineCatalog.vue'
 
 const id = Math.floor(Math.random() * 100000000000) + 1;
@@ -15,12 +16,15 @@ const method = ref('');
 const times = ref('');
 const pills = ref('');
 
-function applyMedication(entry) {
-  medicine.value = entry.medicine;
-  count.value = entry.count;
-  method.value = entry.method;
-  times.value = entry.times;
-  pills.value = entry.pills;
+const formFields = { name, sex, bornYear, date, sick, medicine, count, method, times, pills };
+const currentFields = computed(() => Object.fromEntries(
+  Object.entries(formFields).map(([key, field]) => [key, field.value]),
+));
+
+function applyFields(fields) {
+  for (const [key, value] of Object.entries(fields)) {
+    formFields[key].value = value;
+  }
 }
 
 const age = computed(() => {
@@ -68,69 +72,70 @@ async function downloadPrescription() {
     </div>
   </header>
   <div class="grid grid-cols-1 md:grid-cols-3">
-    <div class="mb-2">
+    <label class="mb-2">
       姓名：
       <input
           class="rounded border border-gray-300 text-gray-900 placeholder-gray-500 focus:z-10 focus:border-indigo-500 focus:outline-none focus:ring-indigo-500 sm:text-sm"
           v-model="name" type="text">
-    </div>
-    <div class="mb-2">
+    </label>
+    <label class="mb-2">
         性别：
       <input
           class="rounded border border-gray-300 text-gray-900 placeholder-gray-500 focus:z-10 focus:border-indigo-500 focus:outline-none focus:ring-indigo-500 sm:text-sm"
           v-model="sex" type="text">
-    </div>
-    <div class="mb-2">
+    </label>
+    <label class="mb-2">
       出生年份：
       <input
           class="rounded border border-gray-300 text-gray-900 placeholder-gray-500 focus:z-10 focus:border-indigo-500 focus:outline-none focus:ring-indigo-500 sm:text-sm"
           v-model="bornYear" type="number">
-    </div>
-    <div class="mb-2">
+    </label>
+    <label class="mb-2">
       日期：
       <input
           class="rounded border border-gray-300 text-gray-900 placeholder-gray-500 focus:z-10 focus:border-indigo-500 focus:outline-none focus:ring-indigo-500 sm:text-sm"
           v-model="date" type="text" placeholder="YYYY-MM-DD">
-    </div>
-    <div class="mb-2">
+    </label>
+    <label class="mb-2">
       临床诊断：
       <input
           class="rounded border border-gray-300 text-gray-900 placeholder-gray-500 focus:z-10 focus:border-indigo-500 focus:outline-none focus:ring-indigo-500 sm:text-sm"
           v-model="sick" type="text">
-    </div>
-    <div class="mb-2">
+    </label>
+    <label class="mb-2">
       药品种类/规格：
       <input
           class="rounded border border-gray-300 text-gray-900 placeholder-gray-500 focus:z-10 focus:border-indigo-500 focus:outline-none focus:ring-indigo-500 sm:text-sm"
           v-model="medicine" type="text">
-    </div>
-    <div class="mb-2">
+    </label>
+    <label class="mb-2">
       数量：
       <input
           class="rounded border border-gray-300 text-gray-900 placeholder-gray-500 focus:z-10 focus:border-indigo-500 focus:outline-none focus:ring-indigo-500 sm:text-sm"
           v-model="count" type="number">
-    </div>
-    <div class="mb-2">
+    </label>
+    <label class="mb-2">
       使用方式：
       <input
           class="rounded border border-gray-300 text-gray-900 placeholder-gray-500 focus:z-10 focus:border-indigo-500 focus:outline-none focus:ring-indigo-500 sm:text-sm"
           v-model="method" type="text">
-    </div>
-    <div class="mb-2">
+    </label>
+    <label class="mb-2">
       每日服用次数：
       <input
           class="rounded border border-gray-300 text-gray-900 placeholder-gray-500 focus:z-10 focus:border-indigo-500 focus:outline-none focus:ring-indigo-500 sm:text-sm"
           v-model="times" type="text">
-    </div>
-    <div class="mb-2">
+    </label>
+    <label class="mb-2">
       每次服用片数：
       <input
           class="rounded border border-gray-300 text-gray-900 placeholder-gray-500 focus:z-10 focus:border-indigo-500 focus:outline-none focus:ring-indigo-500 sm:text-sm"
           v-model="pills" type="text">
-    </div>
+    </label>
   </div>
 
-  <MedicineCatalog :current-medication="{ medicine, count, method, times, pills }" @apply="applyMedication" />
+  <DraftAssistant :current-fields="currentFields" @apply="applyFields" />
+  <MedicineCatalog :current-medication="{ medicine, count, method, times, pills }" @apply="applyFields" />
 
   <div class="flex flex-col items-center">
     <button id="btn" type="button" :disabled="isExporting" @click="downloadPrescription">
