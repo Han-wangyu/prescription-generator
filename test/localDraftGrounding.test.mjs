@@ -59,9 +59,19 @@ test('omits contradictory and explicitly stopped medication values', () => {
   })
 })
 
-test('rejects malformed, duplicate and unknown model fields', () => {
+test('drops unsupported model keys without discarding known grounded fields', () => {
+  const source = '姓名：示例甲。'
+  const generated = draft({ name: '示例甲', diagnosis: '演示标签' })
+
+  assert.deepEqual(groundLocalDraft(generated, source), {
+    fields: { name: '示例甲' },
+    omittedFields: [],
+  })
+})
+
+test('rejects malformed, duplicate and prototype model fields', () => {
   const source = '姓名：演示甲。'
-  for (const response of ['{', '{"version":1,"name":"演示甲","name":"演示乙"}', draft({ unrecognized: '演示甲' })]) {
+  for (const response of ['{', '{"version":1,"name":"演示甲","name":"演示乙"}', '{"version":1,"__proto__":{}}']) {
     assert.throws(() => groundLocalDraft(response, source))
   }
 })

@@ -125,8 +125,8 @@ function readModelCandidate(json) {
       if (depth !== 1 || !token.startsWith('"') || !json.slice(match.index + token.length).trimStart().startsWith(':')) continue
 
       const key = JSON.parse(token)
-      if (keys.has(key) || (key !== 'version' && !Object.hasOwn(DRAFT_FIELDS, key))) {
-        throw new Error('Duplicate or unknown field')
+      if (keys.has(key) || key === '__proto__' || key === 'prototype' || key === 'constructor') {
+        throw new Error('Duplicate or prohibited field')
       }
       keys.add(key)
     }
@@ -196,7 +196,7 @@ export function groundLocalDraft(generated, source) {
   const fields = {}
   const omittedFields = []
   for (const [key, proposal] of Object.entries(candidate)) {
-    if (key === 'version') continue
+    if (!Object.hasOwn(DRAFT_FIELDS, key)) continue
     const value = readModelField(key, proposal)
     if (evidence[key].size === 1 && evidence[key].has(value)) {
       fields[key] = value
