@@ -1,0 +1,171 @@
+<script setup>
+import { computed, onBeforeUnmount, ref, watch } from 'vue'
+import { generateLocalDraft, releaseLocalAgent } from '../localAgentClient.js'
+import { groundLocalDraft, LOCAL_DRAFT_SOURCE_LIMIT } from '../localDraftGrounding.mjs'
+
+const props = defineProps({
+  resetKey: { type: Number, default: 0 },
+})
+const emit = defineEmits(['review', 'invalidate'])
+
+const source = ref('')
+const isRunning = ref(false)
+const phase = ref('loading')
+const progress = ref(null)
+const device = ref(null)
+const error = ref('')
+const status = ref('')
+let controller = null
+
+const tooLong = computed(() => source.value.length > LOCAL_DRAFT_SOURCE_LIMIT)
+const phaseLabel = computed(() => {
+  if (phase.value === 'downloading') return '正在下载模型…'
+  if (phase.value === 'generating') {
+    return device.value === 'wasm' ? '正在用 CPU 整理资料，可能需要一些时间…' : '正在本机整理资料…'
+  }
+  return '正在加载端侧模型…'
+})
+
+function invalidate() {
+  status.value = ''
+  error.value = ''
+  emit('invalidate')
+}
+
+function abortCurrentRun() {
+  const active = controller
+  controller = null
+  active?.abort()
+  isRunning.value = false
+}
+
+function cancel() {
+  abortCurrentRun()
+  status.value = '已取消。演示资料已保留。'
+}
+
+watch(() => props.resetKey, () => {
+  abortCurrentRun()
+  source.value = ''
+  status.value = ''
+  error.value = ''
+})
+onBeforeUnmount(() => {
+  abortCurrentRun()
+  releaseLocalAgent()
+})
+
+async function generate() {
+  if (isRunning.value || tooLong.value || !source.value.trim()) return
+
+  invalidate()
+  const active = new AbortController()
+  const original = source.value.trim()
+  controller = active
+  phase.value = 'loading'
+  progress.value = null
+  device.value = null
+  isRunning.value = true
+
+  try {
+    const generated = await generateLocalDraft(original, {
+      signal: active.signal,
+      onProgress(update) {
+        if (controller !== active) return
+        phase.value = update.phase
+        device.value = update.device ?? null
+        progress.value = Number.isFinite(update.progress)
+          ? Math.round(Math.min(100, Math.max(0, update.progress)))
+          : null
+      },
+    })
+    if (controller !== active) return
+
+    let result
+    try {
+      result = groundLocalDraft(generated, original)
+    } catch {
+      error.value = '这次生成的草稿无法校验。请写明字段和值后重试。'
+      return
+    }
+
+    if (Object.keys(result.fields).length === 0) {
+      error.value = '没有从原文核对到可填入的字段。请写明字段和值后重试。'
+      return
+    }
+
+    emit('review', result)
+    status.value = '已生成待审核草稿。'
+  } catch (issue) {
+    if (controller === active) {
+      error.value = modelErrorMessage(issue)
+    }
+  } finally {
+    if (controller === active) {
+      controller = null
+      isRunning.value = false
+    }
+  }
+}
+
+function modelErrorMessage(issue) {
+  switch (issue?.code) {
+    case 'unsupported': return '当前浏览器无法运行端侧模型。可使用最新版浏览器重试，或改用 JSON 导入。'
+    case 'timeout': return '运行超时。请重试，或使用 JSON 导入。'
+    case 'load': return '模型加载失败。请检查网络和可用设备内存，再重试。'
+    default: return '端侧模型运行失败。请重试，或使用 JSON 导入。'
+  }
+}
+</script>
+
+<template>
+  <div class="rounded border border-blue-200 bg-blue-50 p-3">
+    <label for="local-agent-source" class="block font-medium text-slate-900">演示资料</label>
+    <p id="local-agent-description" class="mt-1 text-slate-700">
+      输入一段文字，端侧 Agent 会提取原文明确提供的字段。输入和推理留在当前设备。
+    </p>
+    <textarea
+      id="local-agent-source"
+      v-model="source"
+      class="mt-2 block w-full resize-y rounded border border-slate-300 bg-white p-2 text-slate-900 disabled:opacity-70"
+      rows="4"
+      placeholder="例如：姓名是示例甲，出生年份是 2001 年，日期是 2026-01-15。"
+      spellcheck="false"
+      autocomplete="off"
+      aria-describedby="local-agent-description local-agent-limit"
+      :aria-invalid="tooLong"
+      :disabled="isRunning"
+      @input="invalidate"
+    ></textarea>
+    <div class="mt-1 flex flex-wrap items-baseline justify-between gap-x-3 text-xs text-slate-600">
+      <p>首次运行需联网下载约 500 MB 模型，之后可复用浏览器缓存。</p>
+      <p id="local-agent-limit" :class="{ 'font-medium text-red-700': tooLong }">
+        {{ source.length }} / {{ LOCAL_DRAFT_SOURCE_LIMIT }} 字符<span v-if="tooLong">，请缩短资料</span>
+      </p>
+    </div>
+    <div class="mt-3 flex flex-wrap items-center gap-2">
+      <button
+        type="button"
+        class="rounded bg-blue-700 px-3 py-1.5 font-medium text-white disabled:opacity-50"
+        :disabled="isRunning || tooLong || !source.trim()"
+        @click="generate"
+      >
+        生成待审核草稿
+      </button>
+      <button
+        v-if="isRunning"
+        type="button"
+        class="rounded border border-slate-400 bg-white px-3 py-1.5 text-slate-900"
+        @click="cancel"
+      >
+        取消生成
+      </button>
+      <p v-if="isRunning || status" class="text-slate-700" role="status">{{ isRunning ? phaseLabel : status }}</p>
+    </div>
+    <div v-if="isRunning && phase === 'downloading' && progress !== null" class="mt-2 flex items-center gap-2">
+      <progress class="w-full accent-blue-700" :value="progress" max="100" aria-label="当前模型下载进度"></progress>
+      <span class="text-xs tabular-nums text-slate-700" aria-hidden="true">{{ progress }}%</span>
+    </div>
+    <p v-if="error" class="mt-2 text-red-800" role="alert">{{ error }}</p>
+  </div>
+</template>

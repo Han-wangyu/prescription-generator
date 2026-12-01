@@ -1,37 +1,40 @@
-# prescription-generator
+# 处方 Agent
 
-生成可下载的演示处方 JPEG。表单默认留空，预览和图片均标注「仅供演示」。
+一个在浏览器里运行的演示处方应用。它能从一段演示资料中提取字段，生成待审核草稿，再将确认过的内容填入表单。预览和导出的 JPEG 均标注「仅供演示」。
 
-填写用药信息后，可在「常用药品」中选择「保存当前用药」。选择一条记录后，可将它填入用药栏或移除。常用药品记录保存在当前浏览器的站点数据中，清除站点数据会移除这些记录。
+## 网页使用
 
-## Agent 草稿导入
+1. 在「处方 Agent」里输入演示资料，例如 `姓名是示例甲，出生年份是 2001 年，日期是 2026-01-15。`
+2. 点「生成待审核草稿」。初次运行会下载模型，页面显示加载和处理状态，也可以取消。
+3. 核对待填字段和将被替换的值，确认后点「填入表单」。草稿未提供的字段保留原值。需要时可继续手动编辑，再下载 JPEG。
 
-在「Agent 草稿导入」中复制说明，让你使用的 Agent 整理已经提供的演示数据。将 Agent 返回的 JSON 粘贴回来，依次选择「检查草稿」和「填入表单」。检查时可以看到哪些字段会被覆盖。导入只在当前页面处理，下载图片仍由你操作。
+Agent 只整理原文明确提供的内容。草稿通过字段校验和原文核对后才进入审核区。模型漏掉的字段如果在原文中有明确且唯一的标签和值，也可以进入审核区。请使用演示资料，并逐项核对草稿。
 
-JSON 需包含 `"version": 1` 和至少一个已提供的字段，例如 `{"version":1,"name":"演示用户","date":"2026-01-15"}`。`bornYear` 和 `count` 使用数字，其余字段使用字符串。省略的字段保留表单原值。完整字段和格式见页面中的 Agent 指令。
+## 端侧模型和隐私
 
-## Recommended IDE Setup
+- 使用 [Qwen2.5-0.5B-Instruct 的量化 ONNX 权重](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct)和 [Transformers.js](https://huggingface.co/docs/transformers.js/index)，在浏览器的 Web Worker 中推理，无需 API 密钥或推理服务器。
+- 初次运行需要从 Hugging Face 下载约 500 MB 的模型文件及推理运行时。浏览器允许缓存时，后续运行可复用下载。清除站点数据或浏览器回收缓存后，可能需要重新下载。
+- 建议在最新版 Chrome 或 Edge 中通过 HTTPS 或 `localhost` 使用。支持 WebGPU 的设备可使用 GPU 加速，兼容的设备也可通过 WebAssembly 使用 CPU，速度取决于设备性能。
+- 网页只请求公开的模型和运行时文件。输入、推理和草稿校验都在设备上进行。已确认的表单数据保留在当前页面。通过「常用药品」主动保存的用药字段保存在当前浏览器的站点数据里。
 
-[VSCode](https://code.visualstudio.com/) + [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar) (and disable Vetur) + [TypeScript Vue Plugin (Volar)](https://marketplace.visualstudio.com/items?itemName=Vue.vscode-typescript-vue-plugin).
+## 手动填写和 JSON 导入
 
-## Customize configuration
+可以直接填写表单，也可以展开「从外部 Agent 导入 JSON」，复制指令，将外部 Agent 的结果粘贴回来检查。JSON 需包含 `"version": 1` 和至少一个字段，例如 `{"version":1,"name":"演示用户","date":"2026-01-15"}`。`bornYear` 和 `count` 使用数字，其余字段使用字符串。导入同样需要确认。
 
-See [Vite Configuration Reference](https://vitejs.dev/config/).
+「常用药品」可以保存、回填和删除用药记录。清除站点数据也会移除这些本地记录。
 
-## Project Setup
+## 本地开发
+
+使用 Node.js 22，Vercel 部署也采用同一版本。
 
 ```sh
-npm install
-```
-
-### Compile and Hot-Reload for Development
-
-```sh
+npm ci
 npm run dev
 ```
 
-### Compile and Minify for Production
+用 `npm test` 运行原文核对测试。以下命令用于生产构建和本地预览。
 
 ```sh
 npm run build
+npm run preview
 ```

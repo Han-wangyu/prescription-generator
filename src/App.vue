@@ -71,7 +71,10 @@ async function downloadPrescription() {
       </div>
     </div>
   </header>
-  <div class="grid grid-cols-1 md:grid-cols-3">
+  <DraftAssistant :current-fields="currentFields" @apply="applyFields" />
+
+  <h2 id="prescription-form-title" class="mx-4 mb-2 font-semibold">处方表单</h2>
+  <div class="mx-4 grid grid-cols-1 md:grid-cols-3" role="group" aria-labelledby="prescription-form-title">
     <label class="mb-2">
       姓名：
       <input
@@ -134,7 +137,6 @@ async function downloadPrescription() {
     </label>
   </div>
 
-  <DraftAssistant :current-fields="currentFields" @apply="applyFields" />
   <MedicineCatalog :current-medication="{ medicine, count, method, times, pills }" @apply="applyFields" />
 
   <div class="flex flex-col items-center">
