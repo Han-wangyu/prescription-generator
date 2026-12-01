@@ -54,7 +54,7 @@
 ## ✨ 亮点特性
 
 - 🖨️ **所见即所得处方笺 & 2× 高清 JPEG 导出**  
-  桌面端左右分栏实时预览，自动生成随机处方编号 `P...`、根据出生年份与开方日期自动推算年龄，使用 `html-to-image` 高清晰度导出 JPEG，下载后保留表单便于继续微调。
+  桌面端左右分栏实时预览，自动生成随机处方编号 `P...`、根据出生年份与开方日期自动推算年龄，支持填写科别、地址、备注、金额以及医师/审方/调配/发药人落款（支持文字或本地上传透明底签名图片），使用 `html-to-image` 高清晰度导出 JPEG，下载后保留表单便于继续微调。
 - 🧠 **浏览器里直接跑 Qwen2.5-0.5B（零 API Key）**  
   基于 [Transformers.js](https://huggingface.co/docs/transformers.js/index) 与量化 ONNX 版 [Qwen2.5-0.5B-Instruct](https://huggingface.co/onnx-community/Qwen2.5-0.5B-Instruct)，在 Web Worker 中本地推理：支持 **WebGPU** 硬件加速，不支持时自动无缝回退 **WebAssembly (CPU)**，随时可取消生成。
 - 🛡️ **反幻觉原文核对（Grounding）**  

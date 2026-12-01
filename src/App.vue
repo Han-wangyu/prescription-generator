@@ -1,7 +1,7 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, reactive, ref } from 'vue'
 import { toJpeg } from 'html-to-image'
-import { Download, FileText, Pill, RefreshCw, RotateCcw, Sparkles } from '@lucide/vue'
+import { Download, FileText, ImagePlus, Pill, RefreshCw, RotateCcw, Sparkles, X } from '@lucide/vue'
 import DraftAssistant from './components/DraftAssistant.vue'
 import MedicineCatalog from './components/MedicineCatalog.vue'
 
@@ -14,14 +14,59 @@ const name = ref('')
 const sex = ref('')
 const bornYear = ref('')
 const date = ref('')
+const department = ref('')
+const address = ref('')
 const sick = ref('')
 const medicine = ref('')
 const count = ref('')
 const method = ref('')
 const times = ref('')
 const pills = ref('')
+const doctor = ref('')
+const reviewDoctor = ref('')
+const dispenser = ref('')
+const pharmacist = ref('')
+const note = ref('')
+const amount = ref('')
 
-const formFields = { name, sex, bornYear, date, sick, medicine, count, method, times, pills }
+const signatures = reactive({
+  doctor: '',
+  reviewDoctor: '',
+  dispenser: '',
+  pharmacist: '',
+})
+const signatureError = ref('')
+
+const SIGNER_FIELDS = [
+  { key: 'doctor', label: '医师', placeholder: '例如：演示医师' },
+  { key: 'reviewDoctor', label: '审核医师', placeholder: '例如：演示审方' },
+  { key: 'dispenser', label: '调配', placeholder: '例如：演示调配' },
+  { key: 'pharmacist', label: '审对/发药人', placeholder: '例如：演示发药' },
+]
+
+const MAX_SIGNATURE_BYTES = 2 * 1024 * 1024
+
+const formFields = {
+  name,
+  sex,
+  bornYear,
+  date,
+  department,
+  address,
+  sick,
+  medicine,
+  count,
+  method,
+  times,
+  pills,
+  doctor,
+  reviewDoctor,
+  dispenser,
+  pharmacist,
+  note,
+  amount,
+}
+
 const currentFields = computed(() => Object.fromEntries(
   Object.entries(formFields).map(([key, field]) => [key, field.value]),
 ))
@@ -34,18 +79,62 @@ function applyFields(fields) {
   }
 }
 
+function handleSignatureUpload(key, event) {
+  signatureError.value = ''
+  const input = event.target
+  const file = input?.files?.[0]
+  if (!file) return
+
+  if (!file.type.startsWith('image/')) {
+    signatureError.value = '请上传图片格式的签名文件（PNG / JPG / WebP 等）。'
+    input.value = ''
+    return
+  }
+
+  if (file.size > MAX_SIGNATURE_BYTES) {
+    signatureError.value = '签名图片请控制在 2 MB 以内。'
+    input.value = ''
+    return
+  }
+
+  const reader = new FileReader()
+  reader.onload = () => {
+    if (typeof reader.result === 'string') {
+      signatures[key] = reader.result
+    }
+  }
+  reader.onerror = () => {
+    signatureError.value = '读取签名图片失败，请重试。'
+  }
+  reader.readAsDataURL(file)
+  input.value = ''
+}
+
+function clearSignature(key) {
+  signatures[key] = ''
+  signatureError.value = ''
+}
+
 function fillDemoData() {
   applyFields({
     name: '示例甲',
     sex: '男',
     bornYear: 2001,
     date: new Date().toISOString().slice(0, 10),
+    department: '演示科',
+    address: '示例路 100 号',
     sick: '演示诊断（季节性感冒）',
     medicine: '演示片 10mg × 12片/盒',
     count: 2,
     method: '口服',
     times: '3',
     pills: '1/2',
+    doctor: '演示医师',
+    reviewDoctor: '演示审方',
+    dispenser: '演示调配',
+    pharmacist: '演示发药',
+    note: '仅供前端排版演示',
+    amount: '0.00',
   })
 }
 
@@ -53,6 +142,10 @@ function resetForm() {
   for (const field of Object.values(formFields)) {
     field.value = ''
   }
+  for (const key of Object.keys(signatures)) {
+    signatures[key] = ''
+  }
+  signatureError.value = ''
   id.value = generatePrescriptionId()
 }
 
@@ -205,6 +298,26 @@ async function downloadPrescription() {
               >
             </label>
 
+            <label class="flex flex-col gap-1 text-xs font-medium text-slate-700">
+              科别
+              <input
+                v-model="department"
+                type="text"
+                placeholder="例如：演示科"
+                class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              >
+            </label>
+
+            <label class="flex flex-col gap-1 text-xs font-medium text-slate-700">
+              地址
+              <input
+                v-model="address"
+                type="text"
+                placeholder="例如：示例路 100 号"
+                class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+              >
+            </label>
+
             <label class="flex flex-col gap-1 text-xs font-medium text-slate-700 sm:col-span-2">
               临床诊断
               <input
@@ -264,6 +377,89 @@ async function downloadPrescription() {
                 class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
               >
             </label>
+          </div>
+
+          <!-- 落款签名、备注与金额 -->
+          <div class="mt-5 border-t border-slate-200 pt-4">
+            <div class="mb-3 flex flex-wrap items-baseline justify-between gap-2">
+              <h3 class="text-sm font-semibold text-slate-800">落款、签名与备注</h3>
+              <span class="text-xs text-slate-500">支持输入文字或上传本地签名图片（推荐使用透明底 PNG）</span>
+            </div>
+
+            <div class="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div
+                v-for="signer in SIGNER_FIELDS"
+                :key="signer.key"
+                class="flex flex-col gap-1.5 rounded-xl border border-slate-200/80 bg-slate-50/50 p-3"
+              >
+                <div class="flex items-center justify-between gap-2">
+                  <label :for="`signer-${signer.key}`" class="text-xs font-medium text-slate-700">
+                    {{ signer.label }}
+                  </label>
+                  <label class="inline-flex cursor-pointer items-center gap-1 rounded-md border border-slate-300 bg-white px-2 py-0.5 text-xs font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900">
+                    <ImagePlus class="h-3.5 w-3.5 text-emerald-600" />
+                    {{ signatures[signer.key] ? '更换签名' : '上传签名' }}
+                    <input
+                      type="file"
+                      accept="image/*"
+                      class="sr-only"
+                      @change="handleSignatureUpload(signer.key, $event)"
+                    >
+                  </label>
+                </div>
+
+                <input
+                  :id="`signer-${signer.key}`"
+                  v-model="formFields[signer.key].value"
+                  type="text"
+                  :placeholder="signer.placeholder"
+                  class="rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-900 placeholder-slate-400 transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                >
+
+                <div
+                  v-if="signatures[signer.key]"
+                  class="flex items-center justify-between gap-2 rounded-lg border border-emerald-200 bg-white px-2 py-1"
+                >
+                  <img
+                    :src="signatures[signer.key]"
+                    :alt="`${signer.label}签名预览`"
+                    class="h-7 max-w-[8rem] object-contain"
+                  >
+                  <button
+                    type="button"
+                    class="inline-flex cursor-pointer items-center gap-0.5 rounded px-1.5 py-0.5 text-xs text-slate-500 transition hover:bg-red-50 hover:text-red-700"
+                    @click="clearSignature(signer.key)"
+                  >
+                    <X class="h-3.5 w-3.5" />
+                    移除
+                  </button>
+                </div>
+              </div>
+
+              <label class="flex flex-col gap-1 text-xs font-medium text-slate-700">
+                备注
+                <input
+                  v-model="note"
+                  type="text"
+                  placeholder="例如：仅供前端排版演示"
+                  class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                >
+              </label>
+
+              <label class="flex flex-col gap-1 text-xs font-medium text-slate-700">
+                金额（元）
+                <input
+                  v-model="amount"
+                  type="text"
+                  placeholder="例如：0.00"
+                  class="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder-slate-400 transition focus:border-emerald-500 focus:outline-none focus:ring-2 focus:ring-emerald-500/20"
+                >
+              </label>
+            </div>
+
+            <p v-if="signatureError" class="mt-2 text-xs text-red-700" role="alert">
+              {{ signatureError }}
+            </p>
           </div>
         </section>
 
@@ -338,10 +534,10 @@ async function downloadPrescription() {
                 年龄：{{ age }}
               </div>
               <div class="w-1/3">
-                科别：
+                科别：{{ department }}
               </div>
               <div class="w-full">
-                地址：
+                地址：{{ address }}
               </div>
               <div class="w-full">
                 临床诊断：{{ sick }}
@@ -377,15 +573,53 @@ async function downloadPrescription() {
             </div>
 
             <footer class="text-sm">
-              <div class="grid grid-cols-2 gap-x-4 gap-y-2">
-                <div>医&nbsp;&nbsp;师：</div>
-                <div>审核医师：</div>
-                <div>调&nbsp;&nbsp;配：</div>
-                <div>审对/发药人：</div>
+              <div class="grid grid-cols-2 gap-x-4 gap-y-2.5">
+                <div class="flex min-h-7 items-center gap-1">
+                  <span class="shrink-0">医&nbsp;&nbsp;师：</span>
+                  <img
+                    v-if="signatures.doctor"
+                    :src="signatures.doctor"
+                    alt="医师签名"
+                    class="max-h-7 max-w-[6.5rem] object-contain"
+                  >
+                  <span v-else>{{ doctor }}</span>
+                </div>
+                <div class="flex min-h-7 items-center gap-1">
+                  <span class="shrink-0">审核医师：</span>
+                  <img
+                    v-if="signatures.reviewDoctor"
+                    :src="signatures.reviewDoctor"
+                    alt="审核医师签名"
+                    class="max-h-7 max-w-[6.5rem] object-contain"
+                  >
+                  <span v-else>{{ reviewDoctor }}</span>
+                </div>
+                <div class="flex min-h-7 items-center gap-1">
+                  <span class="shrink-0">调&nbsp;&nbsp;配：</span>
+                  <img
+                    v-if="signatures.dispenser"
+                    :src="signatures.dispenser"
+                    alt="调配签名"
+                    class="max-h-7 max-w-[6.5rem] object-contain"
+                  >
+                  <span v-else>{{ dispenser }}</span>
+                </div>
+                <div class="flex min-h-7 items-center gap-1">
+                  <span class="shrink-0">审对/发药人：</span>
+                  <img
+                    v-if="signatures.pharmacist"
+                    :src="signatures.pharmacist"
+                    alt="审对/发药人签名"
+                    class="max-h-7 max-w-[6.5rem] object-contain"
+                  >
+                  <span v-else>{{ pharmacist }}</span>
+                </div>
               </div>
               <div class="mt-3 flex items-baseline justify-between gap-3 border-t-2 border-black pt-2">
-                <div class="text-xs">备注：</div>
-                <div class="whitespace-nowrap">金额：__________</div>
+                <div class="text-xs">备注：{{ note }}</div>
+                <div class="whitespace-nowrap">
+                  金额：<span v-if="String(amount).trim()" class="inline-block min-w-20 border-b border-black px-1 text-center">{{ amount }}</span><span v-else>__________</span>
+                </div>
               </div>
             </footer>
           </div>
